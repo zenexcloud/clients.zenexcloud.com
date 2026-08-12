@@ -1,0 +1,17 @@
+{
+  "schema": "1.0",
+  "type": "whmcs-servers",
+  "name": "kopia_backup",
+  "license": "proprietary",
+  "category": "provisioning",
+  "description": {
+    "name": "Managed Backup Service",
+    "tagline": "Provision isolated Kopia backup services through a management API.",
+    "long": "Creates customer credentials, assigns storage quota and retention, and displays repository usage and status."
+  },
+  "authors": [
+    {
+      "name": "Custom"
+    }
+  ]
+}

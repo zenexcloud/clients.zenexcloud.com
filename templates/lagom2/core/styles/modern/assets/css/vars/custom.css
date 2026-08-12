@@ -2,3 +2,45 @@ img.logo-img {
     margin-top: 5px;
     width: 210px;
 }
+
+/* Compact Configure page (WP SaaS Platform checkout) -- v2 2026-08-01: shrink the box padding/height only, keep font sizes as-is */
+#sectionCycles .section-header,
+#productConfigurableOptions .section-header {
+    margin-bottom: 6px;
+}
+#sectionCycles .section,
+#productConfigurableOptions .section {
+    margin-bottom: 8px;
+}
+#sectionCycles .panel.panel-check,
+#productConfigurableOptions .panel.panel-check {
+    padding: 8px 12px !important;
+    min-height: auto !important;
+}
+#sectionCycles .check-content,
+#productConfigurableOptions .check-content {
+    padding: 0 !important;
+}
+#sectionCycles .check-title,
+#productConfigurableOptions .check-title {
+    line-height: 1.3 !important;
+    margin-bottom: 0 !important;
+}
+#sectionCycles .check-subtitle,
+#productConfigurableOptions .check-subtitle {
+    margin-top: 2px !important;
+}
+#productConfigurableOptions .panel.panel-form .panel-body {
+    padding: 6px 12px !important;
+}
+#productConfigurableOptions .panel-check-group.row,
+#sectionCycles .panel-check-group.row {
+    margin-left: -4px !important;
+    margin-right: -4px !important;
+}
+#productConfigurableOptions .panel-check-group.row > [class*="col-"],
+#sectionCycles .panel-check-group.row > [class*="col-"] {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    margin-bottom: 6px !important;
+}
