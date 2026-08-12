@@ -124,6 +124,11 @@
                         {assign var="billingCycleOrder" value="asc"}
                     {/if} 
                     
+                    
+                    {* যদি billingcycle variable empty থাকে তাহলে biennially default ধরা হবে *}
+                    {assign var="billingcycle" value="biennially"}
+
+
                     <div class="section {if $recurringCount == 1}hidden{/if}" id="sectionCycles">
                         <div class="section-header">
                             <h2 class="section-title">{$LANG.cartchoosecycle}</h2>
