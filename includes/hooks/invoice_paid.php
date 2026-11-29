@@ -122,7 +122,7 @@ function InvoicePaidSendToExternalApp(array $payload)
         CURLOPT_POST           => true,
         CURLOPT_HTTPHEADER     => [
             'Content-Type: application/json',
-            'x-api-key: 7db5c6a77484173c66d9829320fb97a25c70bba58d4de36fb49fbee8778835ee'
+            'x-api-key: 30a0cc83238bd959885e67d045931c5d6a122765d38abbe34d5978710f43fca3'
         ],
         CURLOPT_POSTFIELDS     => json_encode($payload),
         CURLOPT_TIMEOUT        => 30,
