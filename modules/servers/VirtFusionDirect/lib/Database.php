@@ -31,6 +31,59 @@ class Database
                 Log::insert(__FUNCTION__, [], $e->getMessage());
             }
         }
+
+        /**
+         * ZenexCloud: stored server root/Administrator password (encrypted with WHMCS encrypt()).
+         */
+        if (!DB::schema()->hasColumn(self::SYSTEM_TABLE, 'root_password')) {
+            try {
+                DB::schema()->table(self::SYSTEM_TABLE, function ($table) {
+                    $table->text('root_password')->nullable()->default(null);
+                    $table->string('root_password_user', 32)->nullable()->default(null);
+                    $table->timestamp('root_password_set_at')->nullable()->default(null);
+                });
+            } catch (\Exception $e) {
+                Log::insert(__FUNCTION__, [], $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * ZenexCloud: save a server password (encrypted) for a service and mirror it to
+     * tblhosting username/password so the native WHMCS fields stay correct.
+     */
+    public static function saveServerPassword(int $serviceId, string $user, string $password)
+    {
+        $encrypted = encrypt($password);
+
+        DB::table(self::SYSTEM_TABLE)->where('service_id', $serviceId)->update([
+            'root_password' => $encrypted,
+            'root_password_user' => $user,
+            'root_password_set_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        DB::table('tblhosting')->where('id', $serviceId)->update([
+            'username' => $user,
+            'password' => $encrypted,
+        ]);
+    }
+
+    /**
+     * ZenexCloud: return ['user','password','set_at'] or false if nothing stored.
+     */
+    public static function getServerPassword(int $serviceId)
+    {
+        $row = DB::table(self::SYSTEM_TABLE)->where('service_id', $serviceId)->first();
+
+        if (!$row || empty($row->root_password)) {
+            return false;
+        }
+
+        return [
+            'user' => $row->root_password_user ?: 'root',
+            'password' => decrypt($row->root_password),
+            'set_at' => $row->root_password_set_at,
+        ];
     }
 
     public static function getWhmcsServer(int $server, $any = false)

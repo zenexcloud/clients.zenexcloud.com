@@ -10,6 +10,23 @@ class AdminHTML
         return <<<EOT
             <button onclick="impersonateServerOwner('${serviceId}', '${systemUrl}')" type="button" class="btn btn-primary">Impersonate Server Owner</button>
             <span class="text-info">&nbsp;&nbsp;A valid VirtFusion admin session in the same browser is required for this functionality to work.</span>
+            <hr style="margin:12px 0">
+            <div><strong>Server Root Password</strong></div>
+            <div id="vf-rootpw-error" class="alert alert-danger" style="margin:8px 0"></div>
+            <div id="vf-rootpw-result" class="alert alert-success" style="margin:8px 0">
+                <div id="vf-rootpw-newnote"><strong>New password generated.</strong> It is applied by a queued task via the QEMU guest agent; allow a minute.</div>
+                <div><strong>Username:</strong> <span id="vf-rootpw-user"></span></div>
+                <div><strong>Password:</strong> <code id="vf-rootpw-password" class="vf-rootpw-pass"></code>
+                    <a href="#" onclick="vfRootPwCopy();return false;">Copy</a> | <a href="#" onclick="vfRootPwHide();return false;">Hide</a> <span id="vf-rootpw-copied">Copied!</span></div>
+                <div><small>Source: <span id="vf-rootpw-setat"></span></small></div>
+            </div>
+            <div style="margin-top:6px">
+                <select id="vf-rootpw-userselect" class="form-control select-inline input-inline" style="width:auto;display:inline-block"><option value="root">root (Linux)</option><option value="Administrator">Administrator (Windows)</option></select>
+                <button type="button" class="btn btn-default vf-rootpw-btn" onclick="vfRootPwShow('{$serviceId}', '{$systemUrl}', 'admin')">Show Password</button>
+                <button type="button" class="btn btn-warning vf-rootpw-btn" onclick="vfRootPwReset('{$serviceId}', '{$systemUrl}', 'admin')">Reset Root Password</button>
+                <span id="vf-rootpw-spinner">&nbsp;Working...</span>
+            </div>
+            <span class="text-info">"Show" reads the last known password from VirtFusion (control/vps panels via restricted SSH helper), falling back to the copy saved in WHMCS. Reset sets a new one (sendMail=false). Views/resets are recorded in the Activity Log.</span>
 EOT;
     }
 
@@ -32,8 +49,8 @@ EOT;
     public static function serverInfo($systemUrl, $serviceId)
     {
         return <<<EOT
-            <link href="${systemUrl}modules/servers/VirtFusionDirect/templates/css/module.css" rel="stylesheet">
-            <script src="${systemUrl}modules/servers/VirtFusionDirect/templates/js/module.js"></script>
+            <link href="${systemUrl}modules/servers/VirtFusionDirect/templates/css/module.css?v=zc1" rel="stylesheet">
+            <script src="${systemUrl}modules/servers/VirtFusionDirect/templates/js/module.js?v=zc1"></script>
             <div id="vf-loader" class="vf-loader">
                <div id="vf-loading"></div>
             </div>

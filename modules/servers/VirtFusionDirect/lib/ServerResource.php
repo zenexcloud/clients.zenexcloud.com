@@ -52,6 +52,70 @@ class ServerResource
             }
         }
 
+        /**
+         * ZenexCloud: extra fields for the client UI (status + live usage when remoteState is present).
+         */
+        $res = $server['settings']['resources'] ?? [];
+        $data['specs'] = [
+            'cpuCores' => (int)($res['cpuCores'] ?? 0),
+            'memoryMb' => (int)($res['memory'] ?? 0),
+            'storageGb' => (int)($res['storage'] ?? 0),
+            'trafficGb' => (int)($res['traffic'] ?? 0),
+        ];
+        $data['os'] = $server['qemuAgent']['os']['name'] ?? ($server['os']['templateName'] ?? '-');
+        $data['status'] = [
+            'state' => null,
+            'running' => null,
+            'suspended' => !empty($server['suspended']),
+            'taskActive' => !empty($server['tasks']['active']),
+        ];
+        $data['live'] = null;
+
+        if (isset($server['remoteState']) && is_array($server['remoteState'])) {
+            $rs = $server['remoteState'];
+            $data['status']['state'] = isset($rs['state']) ? (string)$rs['state'] : null;
+            $data['status']['running'] = isset($rs['running']) ? (bool)$rs['running'] : null;
+
+            if (!empty($rs['agent']['osinfo']['pretty-name'])) {
+                $data['os'] = (string)$rs['agent']['osinfo']['pretty-name'];
+            }
+
+            $live = ['cpuPct' => null, 'memUsedPct' => null, 'memUsedMb' => null, 'diskUsedBytes' => null, 'diskTotalBytes' => null, 'trafficBytes' => null];
+
+            if (isset($rs['cpu']) && is_numeric($rs['cpu'])) {
+                $live['cpuPct'] = round(min(100, max(0, (float)$rs['cpu'])), 1);
+            }
+
+            $mt = isset($rs['memory']['memtotal']) ? (float)$rs['memory']['memtotal'] : 0;
+            $ma = isset($rs['memory']['memavailable']) ? (float)$rs['memory']['memavailable'] : null;
+            if ($mt > 0 && $ma !== null) {
+                $live['memUsedPct'] = round(($mt - $ma) / $mt * 100, 1);
+                $live['memUsedMb'] = (int)round(($mt - $ma) / 1024);
+            }
+
+            if (!empty($rs['agent']['fsinfo']) && is_array($rs['agent']['fsinfo'])) {
+                $used = 0; $total = 0;
+                foreach ($rs['agent']['fsinfo'] as $fs) {
+                    $mp = (string)($fs['mountpoint'] ?? '');
+                    if ($mp === '' || strpos($mp, '/boot') === 0 || !isset($fs['total-bytes'])) {
+                        continue;
+                    }
+                    $used += (float)($fs['used-bytes'] ?? 0);
+                    $total += (float)$fs['total-bytes'];
+                }
+                if ($total > 0) {
+                    $live['diskUsedBytes'] = $used;
+                    $live['diskTotalBytes'] = $total;
+                }
+            }
+
+            if (isset($rs['traffic']['total']['total']) && is_numeric($rs['traffic']['total']['total'])) {
+                $live['trafficBytes'] = (float)$rs['traffic']['total']['total'];
+            }
+
+            $data['live'] = $live;
+        }
+
         $data['primaryNetwork']['ipv4Unformatted'] = $data['primaryNetwork']['ipv4'];
         $data['primaryNetwork']['ipv6Unformatted'] = $data['primaryNetwork']['ipv6'];
         $data['primaryNetwork']['ipv4'] = implode(', ', $data['primaryNetwork']['ipv4']);

@@ -77,6 +77,61 @@ switch ($vf->validateAction(true)) {
         }
         break;
 
+    /**
+     *
+     * ZenexCloud: reset / show server root/Administrator password.
+     *
+     */
+    case 'resetServerPassword':
+    case 'showServerPassword':
+
+        $vf->requireSameOriginPost();
+
+        if ($vf->validateServiceID(true)) {
+
+            $serviceID = (int)$_GET['serviceID'];
+            $whmcsService = Database::getWhmcsService($serviceID);
+
+            if (!$whmcsService) {
+                $vf->output(['success' => false, 'errors' => 'Service not found.'], true, true, 200);
+            }
+
+            if ($_GET['action'] === 'resetServerPassword') {
+
+                if (!in_array($whmcsService->domainstatus, ['Active', 'Suspended', 'Completed'], true)) {
+                    $vf->output(['success' => false, 'errors' => 'Server is not Active, Suspended or Completed.'], true, true, 200);
+                }
+
+                $user = isset($_POST['user']) ? (string)$_POST['user'] : 'root';
+                $data = $vf->resetServerPassword($serviceID, $user);
+
+                if ($data) {
+                    logActivity('VirtFusion: admin reset server ' . $data['user'] . ' password - Service ID: ' . $serviceID, $whmcsService->userid);
+                    $vf->output(['success' => true, 'data' => $data], true, true, 200);
+                }
+
+                $vf->output(['success' => false, 'errors' => 'Password reset failed. Check the module log.'], true, true, 200);
+            }
+
+            if ($_GET['action'] === 'showServerPassword') {
+                $rlKey = 'vfz_pwshow_' . $serviceID;
+                if (!empty($_SESSION[$rlKey]) && (time() - (int)$_SESSION[$rlKey]) < 3) {
+                    $vf->output(['success' => false, 'errors' => 'Please wait a moment and try again.'], true, true, 200);
+                }
+                $_SESSION[$rlKey] = time();
+            }
+
+            $data = $vf->getServerPasswordForDisplay($serviceID);
+
+            if (!$data) {
+                $vf->output(['success' => false, 'errors' => 'Password is not available. Use "Reset Password" to generate a new one.'], true, true, 200);
+            }
+
+            logActivity('VirtFusion: admin viewed server password (source: ' . $data['source'] . ') - Service ID: ' . $serviceID, $whmcsService->userid);
+            $vf->output(['success' => true, 'data' => $data], true, true, 200);
+        }
+        break;
+
     default:
         /** No valid action was specified **/
 
