@@ -158,6 +158,16 @@ class ModuleFunctions extends Module
                 $this->updateWhmcsServiceParamsOnServerObject($params['serviceid'], $data);
 
                 /**
+                 * ZenexCloud: install the OS chosen on the order form. Never blocks provisioning;
+                 * failures are queued for retry (AfterCronJob) and the admin is notified.
+                 */
+                try {
+                    (new OsBuild())->buildAfterCreate($params, $cp, (int)$data->data->id);
+                } catch (\Throwable $e) {
+                    Log::insert('osBuild', ['serviceid' => $params['serviceid']], $e->getMessage());
+                }
+
+                /**
                  *
                  * Server was created successfully.
                  *
@@ -407,12 +417,25 @@ class ModuleFunctions extends Module
         }
 
         try {
+            // ZenexCloud: extra context for the inactive-service notices (terminated/suspended/...).
+            $svc = Database::getWhmcsService((int)$params['serviceid']);
+            $termDate = '';
+            if ($svc && !empty($svc->termination_date) && $svc->termination_date !== '0000-00-00') {
+                $termDate = function_exists('fromMySQLDate') ? fromMySQLDate($svc->termination_date, false, true) : date('jS F Y', strtotime($svc->termination_date));
+            }
+            $gid = $svc ? (int)\WHMCS\Database\Capsule::table('tblproducts')->where('id', $svc->packageid)->value('gid') : 0;
+
             return [
                 'tabOverviewReplacementTemplate' => 'overview',
                 'templateVariables' => [
                     'systemURL' => Database::getSystemUrl(),
                     'serviceStatus' => $params['status'],
                     'serverHostname' => $serverHostname,
+                    'vfzTerminationDate' => $termDate,
+                    'vfzOrderUrl' => 'cart.php?a=add&pid=' . (int)$params['pid'],
+                    'vfzGroupUrl' => $gid ? 'cart.php?gid=' . $gid : 'cart.php',
+                    'vfzSupportUrl' => 'submitticket.php',
+                    'vfzInvoicesUrl' => 'clientarea.php?action=invoices',
                 ],
             ];
         } catch (\Throwable $e) {

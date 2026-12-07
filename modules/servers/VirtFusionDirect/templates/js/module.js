@@ -32,7 +32,10 @@ var vfz = {
     $(document).on('click', '.vfz-power', function () { if (!$(this).prop('disabled')) self.confirm($(this).data('action')); });
     $(document).on('click', '.vfz-copy', function (e) { e.preventDefault(); self.copy($(this).attr('data-copy'), this); });
     $(document).on('click', '#vfz-vnc-btn', function () { if (!$(this).prop('disabled')) self.vnc(); });
+    $(document).on('change', '#vfz-ri-select', function () { self.riToggle(); });
+    $(document).on('click', '#vfz-ri-btn', function () { if (!$(this).prop('disabled')) self.riConfirm(); });
     this.load(true);
+    this.riLoad();
   },
   ep: function (act) { return this.url + 'modules/servers/VirtFusionDirect/client.php?serviceID=' + encodeURIComponent(this.sid) + '&action=' + act; },
 
@@ -189,6 +192,85 @@ var vfz = {
     $('body').append(f); f[0].submit(); f.remove();
     var b = $('#vfz-vnc-btn').prop('disabled', true); setTimeout(function () { b.prop('disabled', false); }, 5000);
   },
+  /* ZenexCloud: Reinstall OS */
+  riIcon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  riPost: function (act, data) {
+    return $.ajax({ type: 'POST', dataType: 'json', cache: false, url: this.ep(act), data: data || {}, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+  },
+  riLoad: function () {
+    var self = this, sel = $('#vfz-ri-select');
+    if (!sel.length) return;
+    var none = function (msg) { sel.empty().append($('<option value="">').text(msg)).prop('disabled', true); self.riToggle(); };
+    this.riPost('osTemplates').done(function (r) {
+      if (!(r && r.success && r.data && r.data.templates && r.data.templates.length)) { none((r && r.errors) || 'Operating systems unavailable'); return; }
+      sel.empty().append($('<option value="">').text('Select an operating system'));
+      var groups = {}, order = [], cur = r.data.current;
+      $.each(r.data.templates, function (_, t) {
+        var f = t.family || 'Other';
+        if (!groups[f]) { groups[f] = $('<optgroup>').attr('label', f); order.push(f); }
+        groups[f].append($('<option>').val(t.id).attr('data-label', t.label).text(t.label + (cur === t.id ? '  (current)' : '')));
+      });
+      $.each(order, function (_, f) { sel.append(groups[f]); });
+      sel.prop('disabled', false); self.riToggle();
+    }).fail(function () { none('Operating systems unavailable'); });
+  },
+  riFocus: function () {
+    var card = $('#vfz-ri-card');
+    if (!card.length) return;
+    var info = $('a[menuitemname="Information"]');
+    if (info.length && !info.hasClass('active')) info.trigger('click');
+    $('html,body').animate({ scrollTop: Math.max(0, card.offset().top - 90) }, 350, function () {
+      card.removeClass('vfz-flash'); void card[0].offsetWidth; card.addClass('vfz-flash');
+      var sel = $('#vfz-ri-select'); if (!sel.prop('disabled')) sel.trigger('focus');
+    });
+  },
+  riToggle: function () { $('#vfz-ri-btn').prop('disabled', !$('#vfz-ri-select').val()); },
+  riModal: function () {
+    if ($('#vfz-ri-modal').length) return $('#vfz-ri-modal');
+    var m = $('<div id="vfz-ri-modal" class="vfz vfz-modal" role="dialog" aria-modal="true">' +
+      '<div class="vfz-modal-box"><div class="vfz-modal-ic" style="background:#dc2626">' + this.riIcon + '</div>' +
+      '<h4>Reinstall operating system?</h4><p class="vfz-ri-msg"></p>' +
+      '<label class="vfz-ri-label" for="vfz-ri-input">Type <b>REINSTALL</b> to confirm</label>' +
+      '<input type="text" id="vfz-ri-input" class="vfz-ri-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="REINSTALL">' +
+      '<div class="vfz-modal-actions"><button type="button" class="vfz-btn vfz-btn-ghost vfz-ri-cancel">Cancel</button>' +
+      '<button type="button" class="vfz-btn vfz-btn-danger vfz-ri-ok" disabled>Reinstall</button></div></div></div>');
+    $('body').append(m);
+    var close = function () { m.removeClass('vfz-open'); };
+    m.on('click', function (e) { if (e.target === this) close(); });
+    m.find('.vfz-ri-cancel').on('click', close);
+    $(document).on('keydown', function (e) { if (e.key === 'Escape') close(); });
+    m.find('.vfz-ri-input').on('input', function () { m.find('.vfz-ri-ok').prop('disabled', $.trim($(this).val()).toUpperCase() !== 'REINSTALL'); })
+      .on('keydown', function (e) { if (e.key === 'Enter' && !m.find('.vfz-ri-ok').prop('disabled')) m.find('.vfz-ri-ok').trigger('click'); });
+    return m;
+  },
+  riConfirm: function () {
+    var self = this, opt = $('#vfz-ri-select option:selected'), id = opt.val();
+    if (!id) return;
+    var label = opt.attr('data-label') || opt.text(), m = this.riModal();
+    m.find('.vfz-ri-msg').text('Your server will be wiped and ' + label + ' will be installed. All files, databases and settings on the server will be permanently deleted. This cannot be undone.');
+    m.find('.vfz-ri-input').val(''); m.find('.vfz-ri-ok').prop('disabled', true).off('click').on('click', function () { m.removeClass('vfz-open'); self.reinstall(id, label); });
+    m.addClass('vfz-open'); setTimeout(function () { m.find('.vfz-ri-input').trigger('focus'); }, 50);
+  },
+  reinstall: function (id, label) {
+    var self = this, al = $('#vfz-ri-alert');
+    al.hide(); $('#vfz-ri-btn,#vfz-ri-select').prop('disabled', true); $('#vfz-ri-spinner').show();
+    this.riPost('reinstallOs', { templateId: id, confirm: 'REINSTALL' })
+      .done(function (r) {
+        if (r && r.success) {
+          al.removeClass('vfz-alert-danger').text('Reinstall started: ' + label + '. This usually takes 1-5 minutes. When it finishes, click Show in the Root Password card to get the new password.').show();
+          if (typeof vfRootPwHide === 'function') vfRootPwHide();
+          self.setStatus('busy', 'Installing OS');
+          $('.vfz-power,#vfz-vnc-btn').prop('disabled', true);
+          self.poll();
+          setTimeout(function () { self.riLoad(); }, 120000);
+        } else {
+          al.addClass('vfz-alert-danger').text((r && r.errors) || 'Something went wrong. Please try again.').show();
+          $('#vfz-ri-select').prop('disabled', false); self.riToggle();
+        }
+      })
+      .fail(function () { al.addClass('vfz-alert-danger').text('Something went wrong. Please try again.').show(); $('#vfz-ri-select').prop('disabled', false); self.riToggle(); })
+      .always(function () { $('#vfz-ri-spinner').hide(); });
+  },
   poll: function () {
     var self = this;
     $.each(this.timers, function (_, t) { clearTimeout(t); }); this.timers = [];
@@ -196,3 +278,75 @@ var vfz = {
   }
 };
 jQuery(function () { var h = jQuery('#vfz-hero'); if (h.length && h.data('sid')) vfz.init(String(h.data('sid')), String(h.data('url'))); });
+
+/* ===== ZenexCloud: Reinstall OS page ===== */
+var vfzRip = {
+  sid: null, url: null, picked: null, busy: false,
+  init: function (el) {
+    var self = this;
+    this.sid = String(el.data('sid')); this.url = String(el.data('url')); this.overview = String(el.data('overview') || '');
+    $(document).on('click', '.vfz-rip-tile', function (e) { if ($(e.target).is('select,option')) return; self.pick($(this)); });
+    $(document).on('change', '.vfz-rip-ver', function () { self.pick($(this).closest('.vfz-rip-tile')); });
+    $(document).on('keydown', '.vfz-rip-tile', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !$(e.target).is('select')) { e.preventDefault(); self.pick($(this)); } });
+    $(document).on('click', '#vfz-rip-btn', function () { if (!$(this).prop('disabled')) self.confirm(); });
+    $(document).on('input', '#vfz-rip-q', function () { self.filter($(this).val()); });
+  },
+  ep: function (act) { return this.url + 'modules/servers/VirtFusionDirect/client.php?serviceID=' + encodeURIComponent(this.sid) + '&action=' + act; },
+  current: function (tile) {
+    var sel = tile.find('select.vfz-rip-ver');
+    if (sel.length) { var o = sel.find('option:selected'); return { id: o.val(), label: o.attr('data-label') }; }
+    var one = tile.find('.vfz-rip-ver-one'); return { id: String(one.attr('data-id')), label: one.attr('data-label') };
+  },
+  pick: function (tile) {
+    if (this.busy || !tile.length) return;
+    $('.vfz-rip-tile').removeClass('vfz-rip-on').attr('aria-checked', 'false');
+    tile.addClass('vfz-rip-on').attr('aria-checked', 'true');
+    var c = this.current(tile);
+    this.picked = { id: c.id, label: c.label, icon: tile.attr('data-icon') };
+    $('#vfz-rip-sel-label').text(c.label); $('#vfz-rip-sel-img').attr('src', this.picked.icon);
+    $('#vfz-rip-bar').addClass('vfz-rip-bar-on');
+    var b = $('#vfz-rip-btn'); if (!b.attr('data-locked')) b.prop('disabled', false);
+  },
+  filter: function (q) {
+    var self = this, words = $.trim(String(q || '').toLowerCase()).split(/\s+/).filter(Boolean), any = false;
+    var match = function (hay) { return words.every(function (w) { return hay.indexOf(w) !== -1; }); };
+    $('.vfz-rip-tile').each(function () {
+      var t = $(this), ok = !words.length || match(t.attr('data-search') || '');
+      t.toggle(ok); if (ok) any = true;
+      if (ok && words.length) {
+        var sel = t.find('select.vfz-rip-ver'), hit = null;
+        sel.find('option').each(function () { if (!hit && match($(this).attr('data-search') || '')) hit = this; });
+        if (hit && sel.val() !== hit.value) { sel.val(hit.value); if (t.hasClass('vfz-rip-on')) self.pick(t); }
+      }
+    });
+    $('#vfz-rip-empty').toggle(!any);
+  },
+  confirm: function () {
+    var self = this; if (!this.picked) return;
+    var m = vfz.riModal();
+    m.find('.vfz-ri-msg').text('Your server will be wiped and ' + this.picked.label + ' will be installed. All files, databases and settings on the server will be permanently deleted. This cannot be undone.');
+    m.find('.vfz-ri-input').val(''); m.find('.vfz-ri-ok').prop('disabled', true).off('click').on('click', function () { m.removeClass('vfz-open'); self.go(); });
+    m.addClass('vfz-open'); setTimeout(function () { m.find('.vfz-ri-input').trigger('focus'); }, 50);
+  },
+  go: function () {
+    var self = this, al = $('#vfz-rip-alert'), p = this.picked;
+    al.hide(); this.busy = true; $('#vfz-rip-btn').prop('disabled', true); $('.vfz-rip-ver').prop('disabled', true); $('#vfz-rip-grid').addClass('vfz-rip-busy'); $('#vfz-rip-spinner').show();
+    $.ajax({ type: 'POST', dataType: 'json', cache: false, url: this.ep('reinstallOs'), data: { templateId: p.id, confirm: 'REINSTALL' }, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .done(function (r) {
+        if (r && r.success) {
+          $('.vfz-rip-toolbar,#vfz-rip-grid,#vfz-rip-bar,.vfz-rip-warn,#vfz-rip-cool,#vfz-rip-empty').hide();
+          $('#vfz-rip-done-text').text(p.label + ' is being installed on your server.');
+          $('#vfz-rip-heroos').empty().append(document.createTextNode('Installing ')).append($('<b>').text(p.label)).append(document.createTextNode('...'));
+          $('#vfz-rip-done').show(); $('html,body').animate({ scrollTop: Math.max(0, $('#vfz-rip-done').offset().top - 100) }, 300);
+        } else {
+          al.addClass('vfz-alert-danger').text((r && r.errors) || 'Something went wrong. Please try again.').show();
+          self.unlock();
+          $('html,body').animate({ scrollTop: Math.max(0, al.offset().top - 100) }, 300);
+        }
+      })
+      .fail(function () { al.addClass('vfz-alert-danger').text('Something went wrong. Please try again.').show(); self.unlock(); })
+      .always(function () { $('#vfz-rip-spinner').hide(); });
+  },
+  unlock: function () { this.busy = false; $('.vfz-rip-ver').prop('disabled', false); $('#vfz-rip-grid').removeClass('vfz-rip-busy'); $('#vfz-rip-btn').prop('disabled', !this.picked || !!$('#vfz-rip-btn').attr('data-locked')); }
+};
+jQuery(function () { var el = jQuery('#vfz-rip'); if (el.length && el.data('sid') && jQuery('#vfz-rip-grid').length) vfzRip.init(el); });

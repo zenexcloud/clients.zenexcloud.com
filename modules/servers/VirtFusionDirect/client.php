@@ -4,6 +4,7 @@ require dirname(__DIR__, 3) . '/init.php';
 
 use WHMCS\Module\Server\VirtFusionDirect\Database;
 use WHMCS\Module\Server\VirtFusionDirect\Module;
+use WHMCS\Module\Server\VirtFusionDirect\OsBuild;
 use WHMCS\Module\Server\VirtFusionDirect\ServerResource;
 
 $vf = new Module();
@@ -278,6 +279,65 @@ switch ($vf->validateAction(true)) {
 
             logActivity('VirtFusion: client viewed server password (source: ' . $data['source'] . ') - Service ID: ' . $serviceID, $clientID);
             $vf->output(['success' => true, 'data' => $data], true, true, 200);
+        }
+        break;
+
+    /**
+     *
+     * ZenexCloud: Reinstall OS (template list + reinstall request).
+     *
+     */
+    case 'osTemplates':
+    case 'reinstallOs':
+
+        $vf->requireSameOriginPost();
+
+        if ($vf->validateServiceID(true)) {
+
+            $serviceID = (int)$_GET['serviceID'];
+            $clientID = $vf->validateUserOwnsService($serviceID);
+
+            if (!$clientID) {
+                $vf->output(['success' => false, 'errors' => 'service <> owner mismatch'], true, true, 200);
+            }
+
+            $whmcsService = Database::getWhmcsService($serviceID);
+
+            if (!$whmcsService || $whmcsService->domainstatus !== 'Active') {
+                $vf->output(['success' => false, 'errors' => 'Service is not active.'], true, true, 200);
+            }
+
+            $osb = new OsBuild();
+
+            if ($_GET['action'] === 'osTemplates') {
+                $data = $osb->clientTemplates($serviceID);
+                if (is_string($data)) {
+                    $vf->output(['success' => false, 'errors' => $data], true, true, 200);
+                }
+                $vf->output(['success' => true, 'data' => $data], true, true, 200);
+            }
+
+            // reinstallOs
+            $rlKey = 'vfz_reinstall_' . $serviceID;
+            if (!empty($_SESSION[$rlKey]) && (time() - (int)$_SESSION[$rlKey]) < 10) {
+                $vf->output(['success' => false, 'errors' => 'Please wait a few seconds and try again.'], true, true, 200);
+            }
+            $_SESSION[$rlKey] = time();
+
+            if (($_POST['confirm'] ?? '') !== 'REINSTALL') {
+                $vf->output(['success' => false, 'errors' => 'Please type REINSTALL to confirm.'], true, true, 200);
+            }
+
+            $templateId = isset($_POST['templateId']) ? (int)$_POST['templateId'] : 0;
+            $res = $osb->clientReinstall($serviceID, $templateId);
+
+            if (!empty($res['ok'])) {
+                logActivity('VirtFusion: client started OS reinstall (' . $res['label'] . ', template ' . $templateId . ') - Service ID: ' . $serviceID, $clientID);
+                $vf->output(['success' => true, 'data' => ['label' => $res['label']]], true, true, 200);
+            }
+
+            logActivity('VirtFusion: client OS reinstall refused/failed - Service ID: ' . $serviceID . ' - ' . ($res['debug'] ?? $res['error'] ?? 'unknown'), $clientID);
+            $vf->output(['success' => false, 'errors' => $res['error'] ?? 'Reinstall failed.'], true, true, 200);
         }
         break;
 
