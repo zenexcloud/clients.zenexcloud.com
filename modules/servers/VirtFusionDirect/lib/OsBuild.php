@@ -269,6 +269,89 @@ class OsBuild extends Module
         return $h;
     }
 
+    /**
+     * Server name + hostname from the client's first name (Sheraz's request):
+     * name = first name as entered (e.g. "Sheraz"), hostname = "sheraz.zenexcloud.com".
+     * VirtFusion's build API needs a dot in the hostname, the name may be plain.
+     * Non-latin/empty names fall back to vps<serviceid>.
+     * Returns ['name' => ..., 'hostname' => ...].
+     */
+    public static function clientServerNames($userId, $serviceId, $firstName = null)
+    {
+        if ($firstName === null) {
+            $firstName = (string)DB::table('tblclients')->where('id', (int)$userId)->value('firstname');
+        }
+        $name = trim(preg_replace('/\s+/u', ' ', strip_tags(html_entity_decode((string)$firstName, ENT_QUOTES, 'UTF-8'))));
+        if (function_exists('mb_substr')) {
+            $name = mb_substr($name, 0, 60, 'UTF-8');
+        }
+
+        $ascii = $name;
+        if (function_exists('iconv')) {
+            $t = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name);
+            if ($t !== false) {
+                $ascii = $t;
+            }
+        }
+        $slug = trim(preg_replace('/-+/', '-', preg_replace('/[^a-z0-9]+/', '-', strtolower($ascii))), '-');
+        $slug = trim(substr($slug, 0, 63), '-');
+        if ($slug === '') {
+            $slug = 'vps' . (int)$serviceId;
+        }
+        $hostname = $slug . '.' . self::HOSTNAME_SUFFIX;
+
+        return ['name' => ($name !== '' ? $name : $slug), 'hostname' => $hostname];
+    }
+
+    /**
+     * Live OS-install progress for the client area (overview + reinstall page poll this).
+     * phase: installing (VirtFusion state queued/building) | complete | waiting (our retry queue
+     * has it, VirtFusion not building yet) | failed | idle | unknown.
+     * elapsed = seconds since the install was started (order build / reinstall), null if unknown.
+     */
+    public function clientBuildStatus($serviceId)
+    {
+        $svc = Database::getWhmcsService($serviceId);
+        $sys = Database::getSystemService($serviceId);
+        if (!$svc || !$sys || !$sys->server_id) {
+            return ['phase' => 'unknown'];
+        }
+        $cp = $this->getCP((int)$svc->server);
+        $server = $cp ? $this->getServer($cp, $sys->server_id) : false;
+        if (!$server) {
+            return ['phase' => 'unknown'];
+        }
+
+        $state = strtolower((string)($server['state'] ?? ''));
+        $job = DB::table(self::QUEUE_TABLE)->where('service_id', $serviceId)->orderBy('id', 'desc')->first();
+        $elapsed = null;
+        if ($job && $job->updated_at) {
+            $e = time() - strtotime($job->updated_at);
+            if ($e >= 0 && $e < 3600) {
+                $elapsed = $e;
+            }
+        }
+
+        if (in_array($state, ['queued', 'building'], true)) {
+            $phase = 'installing';
+        } elseif ($state === 'complete' && self::hasOs($server)) {
+            $phase = 'complete';
+        } elseif ($job && $job->status === 'pending') {
+            $phase = 'waiting';
+        } elseif ($job && $job->status === 'failed' && !self::hasOs($server)) {
+            $phase = 'failed';
+        } else {
+            $phase = 'idle';
+        }
+
+        return [
+            'phase' => $phase,
+            'state' => $state,
+            'label' => (string)($server['os']['templateName'] ?? ''),
+            'elapsed' => $elapsed,
+        ];
+    }
+
     /* ---------------------------------------------------------------------- build */
 
     /** Current VirtFusion server data (array) or false. */
@@ -293,11 +376,12 @@ class OsBuild extends Module
      * POST /servers/{id}/build. Retries briefly on 409/423/5xx (server still being set up).
      * Returns ['ok'=>bool,'http'=>int,'error'=>string].
      */
-    public function sendBuild(array $cp, $serverId, $osId, $hostname, $tries = 3)
+    public function sendBuild(array $cp, $serverId, $osId, $hostname, $tries = 3, $name = null)
     {
+        $name = trim((string)$name);
         $body = json_encode([
             'operatingSystemId' => (int)$osId,
-            'name' => $hostname,
+            'name' => $name !== '' ? $name : $hostname,
             'hostname' => $hostname,
             'email' => self::SEND_EMAIL,
         ]);
@@ -310,7 +394,7 @@ class OsBuild extends Module
             $request->addOption(CURLOPT_POSTFIELDS, $body);
             $raw = $request->post($cp['url'] . '/servers/' . (int)$serverId . '/build');
             $code = (int)$request->getRequestInfo('http_code');
-            Log::insert('osBuild', ['serverId' => $serverId, 'operatingSystemId' => $osId, 'hostname' => $hostname, 'try' => $i, 'http_code' => $code], $raw);
+            Log::insert('osBuild', ['serverId' => $serverId, 'operatingSystemId' => $osId, 'name' => $name, 'hostname' => $hostname, 'try' => $i, 'http_code' => $code], $raw);
 
             if ($code >= 200 && $code < 300) {
                 return ['ok' => true, 'http' => $code, 'error' => ''];
@@ -342,7 +426,8 @@ class OsBuild extends Module
         $serviceId = (int)$params['serviceid'];
         $userId = (int)$params['userid'];
         $selected = $params['customfields'][self::FIELD_NAME] ?? '';
-        $hostname = self::cleanHostname($params['domain'] ?? '', $serviceId);
+        $names = self::clientServerNames($userId, $serviceId, $params['clientsdetails']['firstname'] ?? null);
+        $hostname = $names['hostname'];
 
         try {
             if (trim((string)$selected) === '') {
@@ -358,7 +443,7 @@ class OsBuild extends Module
                 return false;
             }
 
-            $res = $this->sendBuild($cp, $vfServerId, $osId, $hostname);
+            $res = $this->sendBuild($cp, $vfServerId, $osId, $hostname, 3, $names['name']);
             if ($res['ok']) {
                 $this->onBuilt($serviceId, $userId, $osId, $selected, $hostname);
                 $this->queueUpsert($serviceId, $vfServerId, $osId, $hostname, 'done', 1, null);
@@ -419,7 +504,8 @@ class OsBuild extends Module
             }
 
             $attempts = (int)$job->attempts + 1;
-            $res = $server ? $this->sendBuild($cp, $job->server_id, $job->os_id, $job->hostname, 1) : ['ok' => false, 'error' => 'server not readable from VirtFusion'];
+            $jobName = self::clientServerNames((int)$svc->userid, (int)$job->service_id)['name'];
+            $res = $server ? $this->sendBuild($cp, $job->server_id, $job->os_id, $job->hostname, 1, $jobName) : ['ok' => false, 'error' => 'server not readable from VirtFusion'];
 
             if ($res['ok']) {
                 $this->onBuilt((int)$job->service_id, (int)$svc->userid, (int)$job->os_id, 'template ' . $job->os_id, $job->hostname);
@@ -467,8 +553,9 @@ class OsBuild extends Module
             return "Selected OS '{$selected}' not found for package {$params['configoption2']}. Set the Operating System field first.";
         }
 
-        $hostname = self::cleanHostname($params['domain'] ?? '', $serviceId);
-        $res = $this->sendBuild($cp, $sys->server_id, $osId, $hostname);
+        $names = self::clientServerNames((int)$params['userid'], $serviceId, $params['clientsdetails']['firstname'] ?? null);
+        $hostname = $names['hostname'];
+        $res = $this->sendBuild($cp, $sys->server_id, $osId, $hostname, 3, $names['name']);
         if (!$res['ok']) {
             return 'Build failed: ' . $res['error'];
         }
@@ -562,12 +649,12 @@ class OsBuild extends Module
         if (!empty($server['suspended'])) {
             return ['ok' => false, 'error' => 'Your server is suspended.'];
         }
-        if (strtolower((string)($server['state'] ?? '')) === 'building') {
+        if (in_array(strtolower((string)($server['state'] ?? '')), ['building', 'queued'], true)) {
             return ['ok' => false, 'error' => 'An installation is already in progress.'];
         }
 
         $hostname = self::cleanHostname(($server['hostname'] ?? '') ?: $svc->domain, $serviceId);
-        $res = $this->sendBuild($cp, $sys->server_id, $templateId, $hostname, 2);
+        $res = $this->sendBuild($cp, $sys->server_id, $templateId, $hostname, 2, (string)($server['name'] ?? ''));
         if (!$res['ok']) {
             return ['ok' => false, 'error' => 'Reinstall could not be started. Please try again shortly or contact support.', 'debug' => $res['error']];
         }

@@ -68,6 +68,7 @@ class ServerResource
             'running' => null,
             'suspended' => !empty($server['suspended']),
             'taskActive' => !empty($server['tasks']['active']),
+            'build' => strtolower((string)($server['state'] ?? '')),
         ];
         $data['live'] = null;
 

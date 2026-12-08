@@ -341,6 +341,37 @@ switch ($vf->validateAction(true)) {
         }
         break;
 
+    /**
+     *
+     * ZenexCloud: live OS install progress (read-only, polled by the client area).
+     *
+     */
+    case 'buildStatus':
+
+        if ($vf->validateServiceID(true)) {
+
+            $serviceID = (int)$_GET['serviceID'];
+
+            if (!$vf->validateUserOwnsService($serviceID)) {
+                $vf->output(['success' => false, 'errors' => 'service <> owner mismatch'], true, true, 200);
+            }
+
+            $whmcsService = Database::getWhmcsService($serviceID);
+
+            if (!$whmcsService || $whmcsService->domainstatus !== 'Active') {
+                $vf->output(['success' => false, 'errors' => 'Service is not active.'], true, true, 200);
+            }
+
+            $rlKey = 'vfz_bstat_' . $serviceID;
+            if (!empty($_SESSION[$rlKey]) && (microtime(true) - (float)$_SESSION[$rlKey]) < 2) {
+                $vf->output(['success' => false, 'errors' => 'rate'], true, true, 200);
+            }
+            $_SESSION[$rlKey] = microtime(true);
+
+            $vf->output(['success' => true, 'data' => (new OsBuild())->clientBuildStatus($serviceID)], true, true, 200);
+        }
+        break;
+
     default:
         /**
          *

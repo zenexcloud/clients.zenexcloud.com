@@ -1,5 +1,5 @@
-<link href="{$systemURL}modules/servers/VirtFusionDirect/templates/css/module.css?v=zc13" rel="stylesheet"><script src="{$systemURL}modules/servers/VirtFusionDirect/templates/js/module.js?v=zc13"></script>
-<div class="vfz vfz-rip" id="vfz-rip" data-sid="{$serviceid}" data-url="{$systemURL}" data-overview="{$overviewUrl|escape:'html'}">
+<link href="{$systemURL}modules/servers/VirtFusionDirect/templates/css/module.css?v=zc19" rel="stylesheet"><script src="{$systemURL}modules/servers/VirtFusionDirect/templates/js/module.js?v=zc19"></script>
+<div class="vfz vfz-rip" id="vfz-rip" data-sid="{$serviceid}" data-url="{$systemURL}" data-overview="{$overviewUrl|escape:'html'}" data-building="{if $ri.state eq 'building' || $ri.state eq 'queued'}1{/if}">
 {if $serviceStatus neq 'Active'}
 <div class="vfz-card vfz-card-notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><div><h3>Reinstall unavailable</h3><p>The operating system can only be reinstalled while the service is active. Current status: <b>{$serviceStatus|escape:'html'}</b></p></div></div>
 {elseif $ri.error}
@@ -10,7 +10,7 @@
 
 <div class="vfz-rip-warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><div><b>All data on this server will be permanently erased.</b> Files, databases, users and settings are removed and cannot be recovered. Take a backup first. Your IP address and hostname stay the same.</div></div>
 {if $ri.suspended}<div class="vfz-alert vfz-alert-danger vfz-show">Your server is suspended. Reinstall is not available.</div>{/if}
-{if $ri.state eq 'building'}<div class="vfz-alert vfz-alert-danger vfz-show">An installation is already in progress. Please wait for it to finish.</div>{/if}
+{if $ri.state eq 'building' || $ri.state eq 'queued'}<div class="vfz-alert vfz-alert-danger vfz-show" id="vfz-rip-buildalert">An installation is already in progress. Please wait for it to finish.</div>{/if}
 {if $ri.cooldownMin gt 0}<div class="vfz-alert vfz-alert-danger vfz-show" id="vfz-rip-cool">An installation was started recently. You can reinstall again in about {$ri.cooldownMin} minute(s).</div>{/if}
 <div class="vfz-alert" id="vfz-rip-alert"></div>
 
@@ -36,7 +36,7 @@
 </div>
 <div class="vfz-rip-empty" id="vfz-rip-empty">No operating system matches your search.</div>
 
-<div class="vfz-rip-bar" id="vfz-rip-bar"><div class="vfz-rip-sel"><span class="vfz-rip-sel-logo"><img id="vfz-rip-sel-img" src="{$ri.currentIcon|escape:'html'}" alt=""></span><div><small>Selected</small><b id="vfz-rip-sel-label">Nothing selected yet</b></div></div><span id="vfz-rip-spinner" class="vfz-spin"></span><button type="button" id="vfz-rip-btn" class="vfz-btn vfz-btn-danger" disabled{if $ri.suspended || $ri.state eq 'building'} data-locked="1"{/if}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Reinstall OS</button></div>
+<div class="vfz-rip-bar" id="vfz-rip-bar"><div class="vfz-rip-sel"><span class="vfz-rip-sel-logo"><img id="vfz-rip-sel-img" src="{$ri.currentIcon|escape:'html'}" alt=""></span><div><small>Selected</small><b id="vfz-rip-sel-label">Nothing selected yet</b></div></div><span id="vfz-rip-spinner" class="vfz-spin"></span><button type="button" id="vfz-rip-btn" class="vfz-btn vfz-btn-danger" disabled{if $ri.suspended || $ri.state eq 'building' || $ri.state eq 'queued'} data-locked="1"{/if}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Reinstall OS</button></div>
 
 <div class="vfz-card vfz-rip-done" id="vfz-rip-done"><div class="vfz-rip-done-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><h3>Reinstall started</h3><p id="vfz-rip-done-text"></p><div class="vfz-rip-steps"><div><span>1</span><p>The server is wiped and the new OS is installed (1-5 minutes).</p></div><div><span>2</span><p>The server boots automatically when installation finishes.</p></div><div><span>3</span><p>Open the server overview and click <b>Show</b> in the Root Password card to get the new password.</p></div></div><a href="{$overviewUrl|escape:'html'}" class="vfz-btn vfz-btn-primary">Go to server overview</a></div>
 {/if}

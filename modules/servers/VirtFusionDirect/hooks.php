@@ -42,6 +42,11 @@ add_hook('ClientAreaPrimarySidebar', 1, function ($sidebar) {
         $onPage = (($_GET['modop'] ?? '') === 'custom' && ($_GET['a'] ?? '') === 'reinstallOsPage');
         $base = rtrim((string)\WHMCS\Config\Setting::getValue('SystemURL'), '/') . '/';
         $pageUri = $base . 'clientarea.php?action=productdetails&id=' . (int)$service->id . '&modop=custom&a=reinstallOsPage';
+        // WHMCS 8.13 requires the CSRF token on modop=custom pages; without it the client is sent to login (and logged out).
+        $tok = function_exists('generate_token') ? (string)generate_token('plain') : '';
+        if ($tok !== '') {
+            $pageUri .= '&token=' . urlencode($tok);
+        }
         $item = $overview->addChild('Reinstall OS', [
             'label' => 'Reinstall OS',
             'uri' => $pageUri,
@@ -63,6 +68,38 @@ add_hook('ClientAreaPrimarySidebar', 1, function ($sidebar) {
     }
 });
 
+/**
+ * ZenexCloud: order form - hide the original "Operating System" dropdown from the very first paint
+ * (orderform.js replaces it with tiles, but it only loads in the footer, so without this the old
+ * select flashes for a moment). Also loads module.css early so the tiles are styled immediately.
+ * If the JS can't build tiles it adds html.vfz-os-fallback and the field shows again.
+ */
+add_hook('ClientAreaHeadOutput', 1, function ($vars) {
+    try {
+        if (($vars['filename'] ?? '') !== 'cart') {
+            return '';
+        }
+        $ids = \WHMCS\Database\Capsule::table('tblcustomfields')
+            ->where('type', 'product')->where('fieldname', 'Operating System')->pluck('id');
+        $css = [];
+        foreach ($ids as $id) {
+            $id = (int)$id;
+            $s = '#customfield' . $id;
+            $h = 'html:not(.vfz-os-fallback) ';
+            $css[] = $h . '.form-group:has(' . $s . '),' . $h . '[class*="col-"]:has(> .form-group ' . $s . '),' . $h . 'select' . $s;
+            // whole "Additional Information" section when the OS field is the only visible thing in it
+            $css[] = $h . '.section:has(' . $s . '):not(:has(input:not([type=hidden]):not(' . $s . '),textarea,select:not(' . $s . ')))';
+        }
+        if (!$css) {
+            return '';
+        }
+        $base = rtrim((string)\WHMCS\Config\Setting::getValue('SystemURL'), '/') . '/modules/servers/VirtFusionDirect/templates/';
+        return '<style id="vfz-os-prehide">' . implode(',', $css) . '{display:none!important}</style>'
+            . '<link href="' . htmlspecialchars($base) . 'css/module.css?v=zc16" rel="stylesheet">';
+    } catch (\Throwable $e) {
+        return '';
+    }
+});
 /**
  * ZenexCloud: order form - show the "Operating System" field as logo tiles (same style as the
  * client-area Reinstall OS page). The real <select> stays in the form (hidden) and is kept in sync;
@@ -106,9 +143,8 @@ add_hook('ClientAreaFooterOutput', 1, function ($vars) {
 
         $base = rtrim((string)\WHMCS\Config\Setting::getValue('SystemURL'), '/') . '/modules/servers/VirtFusionDirect/templates/';
         $json = json_encode($map, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES);
-        return '<link href="' . htmlspecialchars($base) . 'css/module.css?v=zc15" rel="stylesheet">'
-            . '<script>window.vfzOsOrder=' . $json . ';</script>'
-            . '<script src="' . htmlspecialchars($base) . 'js/orderform.js?v=zc15"></script>';
+        return '<script>window.vfzOsOrder=' . $json . ';</script>'
+            . '<script src="' . htmlspecialchars($base) . 'js/orderform.js?v=zc16"></script>';
     } catch (\Throwable $e) {
         return '';
     }

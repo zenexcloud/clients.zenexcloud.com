@@ -53,7 +53,7 @@
       t.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === t) { e.preventDefault(); pick(t); } });
       tiles.push(t); grid.appendChild(t);
     });
-    if (!tiles.length) return;
+    if (!tiles.length) { fallback(); return; }
 
     wrap.appendChild(grid);
 
@@ -95,8 +95,13 @@
     pick(start);
   }
 
-  function run() { Object.keys(data).forEach(function (id) { build(id, data[id]); }); }
-  if (document.readyState !== 'loading') run(); else document.addEventListener('DOMContentLoaded', run);
+  // Show the original field again if tiles could not be built (it is pre-hidden by head CSS).
+  function fallback() { document.documentElement.classList.add('vfz-os-fallback'); }
+  function run() { Object.keys(data).forEach(function (id) { try { build(id, data[id]); } catch (e) { fallback(); } }); }
+  // This script sits after the form in the footer, so the fields already exist: build right away
+  // instead of waiting for DOMContentLoaded (which waits for Stripe/vendor scripts below us).
+  run();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   window.addEventListener('pageshow', function () {
     Object.keys(data).forEach(function (id) {
       var s = document.getElementById('customfield' + id), on = document.querySelector('.vfz-oform .vfz-rip-on');

@@ -36,6 +36,29 @@ var vfz = {
     $(document).on('click', '#vfz-ri-btn', function () { if (!$(this).prop('disabled')) self.riConfirm(); });
     this.load(true);
     this.riLoad();
+    // Coming back from the Reinstall page after the install finished: show the new password.
+    try { if (sessionStorage.getItem('vfz_built_' + sid)) { sessionStorage.removeItem('vfz_built_' + sid); setTimeout(function () { self.showNewPw(); }, 400); } } catch (e) {}
+  },
+  buildStart: function () {
+    var self = this;
+    if (vfzBuild.active || !$('#vfz-hero').length) return;
+    var box = $('<div></div>');
+    $('#vfz-hero .vfz-hero-meta').after(box);
+    if (typeof vfRootPwHide === 'function') vfRootPwHide();
+    $('.vf-rootpw-btn').prop('disabled', true);
+    vfzBuild.start({ sid: this.sid, url: this.url, box: box, onDone: function () {
+      $('.vf-rootpw-btn').prop('disabled', false);
+      self.load(false);
+      self.showNewPw();
+      setTimeout(function () { vfzBuild.sub('Your server is ready. The new root password is shown below.'); }, 2500);
+      setTimeout(function () { box.slideUp(300, function () { box.remove(); }); }, 8000);
+    } });
+  },
+  showNewPw: function () {
+    var self = this, card = $('#vf-rootpw-result').closest('.vfz-card');
+    $('#vf-rootpw-newnote').text('Installation complete. This is the root password of your new operating system.');
+    if (card.length) $('html,body').animate({ scrollTop: Math.max(0, card.offset().top - 90) }, 350);
+    vfRootPwCall(this.sid, this.url, 'client', 'showServerPassword', {}, true);
   },
   ep: function (act) { return this.url + 'modules/servers/VirtFusionDirect/client.php?serviceID=' + encodeURIComponent(this.sid) + '&action=' + act; },
 
@@ -96,6 +119,11 @@ var vfz = {
     else if (run) { $('.vfz-power[data-action=boot]').prop('disabled', true); }
     else if (stop) { $('.vfz-power[data-action=restart],.vfz-power[data-action=shutdown],.vfz-power[data-action=poweroff]').prop('disabled', true); }
     $('#vfz-vnc-btn').prop('disabled', susp || stop).attr('title', stop ? 'Boot the server to use the console' : (susp ? 'Server is suspended' : 'Open a browser-based VNC console'));
+
+    // OS install in progress (after an order or a reinstall): live progress, no manual reload.
+    var bs = (st.build || '').toLowerCase();
+    if (bs === 'queued' || bs === 'building') this.buildStart();
+    if (window.vfzBuild && vfzBuild.active) { this.setStatus('busy', 'Installing OS'); $('.vfz-power,#vfz-vnc-btn').prop('disabled', true); }
 
     // network
     var v4 = (d.primaryNetwork && d.primaryNetwork.ipv4Unformatted) || [], v6 = (d.primaryNetwork && d.primaryNetwork.ipv6Unformatted) || [];
@@ -290,6 +318,22 @@ var vfzRip = {
     $(document).on('keydown', '.vfz-rip-tile', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !$(e.target).is('select')) { e.preventDefault(); self.pick($(this)); } });
     $(document).on('click', '#vfz-rip-btn', function () { if (!$(this).prop('disabled')) self.confirm(); });
     $(document).on('input', '#vfz-rip-q', function () { self.filter($(this).val()); });
+    // Opened while an install is already running: follow it live instead of a static warning.
+    if (String(el.data('building')) === '1') {
+      this.busy = true; $('#vfz-rip-grid').addClass('vfz-rip-busy'); $('.vfz-rip-ver').prop('disabled', true);
+      var anchor = $('#vfz-rip-buildalert'), box = $('<div></div>');
+      if (anchor.length) { anchor.after(box); anchor.hide(); } else { box.insertAfter('#vfz-rip-alert'); }
+      this.track(box, null, null);
+    }
+  },
+  track: function (box, label, elapsed) {
+    var self = this;
+    vfzBuild.start({ sid: this.sid, url: this.url, box: box, label: label, elapsed: elapsed, onDone: function () {
+      try { sessionStorage.setItem('vfz_built_' + self.sid, '1'); } catch (e) {}
+      $('#vfz-rip-done h3').text('Installation complete');
+      vfzBuild.sub('Opening your server overview with the new root password...');
+      if (self.overview) setTimeout(function () { window.location.href = self.overview; }, 1800);
+    } });
   },
   ep: function (act) { return this.url + 'modules/servers/VirtFusionDirect/client.php?serviceID=' + encodeURIComponent(this.sid) + '&action=' + act; },
   current: function (tile) {
@@ -338,6 +382,8 @@ var vfzRip = {
           $('#vfz-rip-done-text').text(p.label + ' is being installed on your server.');
           $('#vfz-rip-heroos').empty().append(document.createTextNode('Installing ')).append($('<b>').text(p.label)).append(document.createTextNode('...'));
           $('#vfz-rip-done').show(); $('html,body').animate({ scrollTop: Math.max(0, $('#vfz-rip-done').offset().top - 100) }, 300);
+          $('#vfz-rip-done .vfz-rip-steps').hide();
+          self.track($('<div></div>').insertBefore('#vfz-rip-done > .vfz-btn'), p.label, 0);
         } else {
           al.addClass('vfz-alert-danger').text((r && r.errors) || 'Something went wrong. Please try again.').show();
           self.unlock();
@@ -350,3 +396,77 @@ var vfzRip = {
   unlock: function () { this.busy = false; $('.vfz-rip-ver').prop('disabled', false); $('#vfz-rip-grid').removeClass('vfz-rip-busy'); $('#vfz-rip-btn').prop('disabled', !this.picked || !!$('#vfz-rip-btn').attr('data-locked')); }
 };
 jQuery(function () { var el = jQuery('#vfz-rip'); if (el.length && el.data('sid') && jQuery('#vfz-rip-grid').length) vfzRip.init(el); });
+
+/* ===== ZenexCloud: live OS install progress (overview + reinstall page) ===== */
+var vfzBuild = {
+  active: false, o: null, t0: 0, est: 60, tickT: null, pollT: null, phase: null, synced: false, steps: ['queued', 'building', 'complete'],
+  okIc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  badIc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/></svg>',
+  start: function (o) {
+    if (this.active) return;
+    var self = this;
+    this.active = true; this.o = o; this.phase = null;
+    this.synced = o.elapsed !== undefined && o.elapsed !== null;
+    this.t0 = Date.now() - (this.synced ? o.elapsed * 1000 : 0);
+    o.box.addClass('vfz-build').attr({ role: 'status', 'aria-live': 'polite' }).html(
+      '<div class="vfz-build-head"><span class="vfz-build-ic"><span class="vfz-build-spin"></span></span>' +
+      '<div class="vfz-build-txt"><b class="vfz-build-title"></b><small class="vfz-build-sub"></small></div>' +
+      '<span class="vfz-build-time">0:00</span></div>' +
+      '<div class="vfz-build-bar"><span></span></div>' +
+      '<div class="vfz-build-steps"><span data-s="queued">Preparing</span><span data-s="building">Installing OS</span><span data-s="complete">Ready</span></div>');
+    this.title(o.label ? 'Installing ' + o.label + '...' : 'Installing operating system...');
+    this.sub('About 1 minute. This page updates by itself, no need to reload.');
+    this.step('queued');
+    this.tickT = setInterval(function () { self.tick(); }, 1000); this.tick();
+    this.poll(1500);
+  },
+  title: function (t) { this.o.box.find('.vfz-build-title').text(t); },
+  sub: function (t) { if (this.o) this.o.box.find('.vfz-build-sub').text(t); },
+  step: function (s) {
+    var i = this.steps.indexOf(s);
+    this.o.box.find('.vfz-build-steps span').each(function (k) { $(this).toggleClass('vfz-done', k < i || (s === 'complete' && k === i)).toggleClass('vfz-cur', k === i && s !== 'complete'); });
+  },
+  secs: function () { return Math.max(0, Math.round((Date.now() - this.t0) / 1000)); },
+  tick: function () {
+    var s = this.secs();
+    this.o.box.find('.vfz-build-time').text(Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2));
+    if (this.phase === 'complete' || this.phase === 'failed') return;
+    var pct = s < this.est ? 3 + s / this.est * 82 : 85 + Math.min(10, (s - this.est) / 30);
+    this.o.box.find('.vfz-build-bar span').css('width', pct.toFixed(1) + '%');
+    if (s > 600) this.sub('This is taking longer than usual. It should finish soon; contact support if it is not done within 15 minutes.');
+    else if (s > this.est + 5 && this.phase === 'building') this.sub('Almost done: finishing setup and booting your server...');
+  },
+  poll: function (ms) { var self = this; clearTimeout(this.pollT); this.pollT = setTimeout(function () { self.check(); }, ms); },
+  check: function () {
+    var self = this, o = this.o;
+    $.ajax({ type: 'GET', dataType: 'json', cache: false, url: o.url + 'modules/servers/VirtFusionDirect/client.php?serviceID=' + encodeURIComponent(o.sid) + '&action=buildStatus' })
+      .done(function (r) {
+        if (!(r && r.success && r.data)) { self.poll(5000); return; }
+        var d = r.data;
+        if (!self.synced && d.elapsed !== null && d.elapsed !== undefined) { self.t0 = Date.now() - d.elapsed * 1000; self.synced = true; }
+        if (d.label && !o.label && d.phase === 'installing') { o.label = d.label; self.title('Installing ' + d.label + '...'); }
+        if (d.phase === 'complete') { self.finish(); return; }
+        if (d.phase === 'failed') { self.fail(); return; }
+        if (d.phase === 'installing') { self.phase = d.state === 'queued' ? 'queued' : 'building'; self.step(self.phase); }
+        else if (d.phase === 'waiting') { self.phase = 'queued'; self.step('queued'); self.sub('Your installation is queued and will start within a few minutes.'); }
+        else if (d.phase === 'idle' && self.secs() > 90) { self.fail(); return; }
+        self.poll(self.secs() > 300 ? 10000 : 4000);
+      })
+      .fail(function () { self.poll(6000); });
+  },
+  stop: function () { clearInterval(this.tickT); clearTimeout(this.pollT); this.active = false; },
+  finish: function () {
+    this.phase = 'complete'; this.stop(); this.step('complete');
+    this.o.box.addClass('vfz-build-ok').find('.vfz-build-ic').html(this.okIc);
+    this.o.box.find('.vfz-build-bar span').css('width', '100%');
+    this.title('Installation complete' + (this.o.label ? ': ' + this.o.label : ''));
+    this.sub('Your server is ready. Loading your new root password...');
+    if (typeof this.o.onDone === 'function') this.o.onDone();
+  },
+  fail: function () {
+    this.phase = 'failed'; this.stop();
+    this.o.box.addClass('vfz-build-bad').find('.vfz-build-ic').html(this.badIc);
+    this.title('The installation did not finish');
+    this.sub('Our team has been notified. Please contact support and we will sort it out quickly.');
+  }
+};
