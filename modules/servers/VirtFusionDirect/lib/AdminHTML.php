@@ -18,7 +18,6 @@ class AdminHTML
                 <div><strong>Username:</strong> <span id="vf-rootpw-user"></span></div>
                 <div><strong>Password:</strong> <code id="vf-rootpw-password" class="vf-rootpw-pass"></code>
                     <a href="#" onclick="vfRootPwCopy();return false;">Copy</a> | <a href="#" onclick="vfRootPwHide();return false;">Hide</a> <span id="vf-rootpw-copied">Copied!</span></div>
-                <div><small>Source: <span id="vf-rootpw-setat"></span></small></div>
             </div>
             <div style="margin-top:6px">
                 <select id="vf-rootpw-userselect" class="form-control select-inline input-inline" style="width:auto;display:inline-block"><option value="root">root (Linux)</option><option value="Administrator">Administrator (Windows)</option></select>
@@ -26,7 +25,6 @@ class AdminHTML
                 <button type="button" class="btn btn-warning vf-rootpw-btn" onclick="vfRootPwReset('{$serviceId}', '{$systemUrl}', 'admin')">Reset Root Password</button>
                 <span id="vf-rootpw-spinner">&nbsp;Working...</span>
             </div>
-            <span class="text-info">"Show" reads the last known password from VirtFusion (control/vps panels via restricted SSH helper), falling back to the copy saved in WHMCS. Reset sets a new one (sendMail=false). Views/resets are recorded in the Activity Log.</span>
 EOT;
     }
 
