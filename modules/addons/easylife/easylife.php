@@ -21,8 +21,8 @@ function easylife_config()
 {
     return [
         'name'        => 'EasyLife',
-        'description' => 'Admin tools: Revenue dashboard, Upcoming renewals, ERP sales sync, Promo codes bulk edit & report, Orphan finder.',
-        'version'     => '1.2.0',
+        'description' => 'Admin tools: Revenue dashboard, Upcoming renewals, ERP sales sync, Promo codes bulk edit & report, Affiliate leaderboard, Orphan finder.',
+        'version'     => '1.3.0',
         'author'      => 'ZenexCloud',
         'fields'      => [],
     ];
@@ -48,6 +48,7 @@ function easylife_features(): array
         'erp_sync'     => ['ERP Sync', 'fa-exchange-alt', 'Paid invoices sent to the Betopia ERP'],
         'promo_codes'  => ['Promo Codes', 'fa-tags', 'Search, bulk update, bulk delete and restore promo codes'],
         'promo_report' => ['Promo Report', 'fa-percentage', 'Orders, revenue and discount per promo code'],
+        'affiliates'   => ['Affiliate Leaderboard', 'fa-trophy', 'Top affiliates by commission, referral revenue, referrals and visitors'],
         'orphans'      => ['Orphan Finder', 'fa-search', 'Services, invoices and clients that need attention'],
     ];
 }
@@ -215,6 +216,24 @@ function easylife_css(): string
 .easylife .el-cycles{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:6px}
 .easylife .el-cycles label{font-weight:400;margin:0;white-space:nowrap}
 .easylife .el-cycles input{margin:0 4px 0 0;vertical-align:-2px}
+
+/* affiliate leaderboard */
+.easylife .el-podium{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px}
+.easylife a.el-pod{display:block;position:relative;background:#fff;border:1px solid var(--el-line);border-radius:10px;padding:12px 14px;box-shadow:0 1px 2px rgba(16,24,40,.04);color:inherit;text-decoration:none;min-width:0}
+.easylife a.el-pod:hover{border-color:#b2ccff;box-shadow:0 0 0 3px rgba(37,125,224,.08);text-decoration:none}
+.easylife .el-pod-rank{position:absolute;top:12px;right:12px;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px}
+.easylife .el-pod-rank i{font-size:10px;margin-right:2px}
+.easylife .el-pod-name{font-weight:650;font-size:14px;padding-right:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.easylife .el-pod-mail{color:var(--el-faint);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.easylife .el-pod-main{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:6px 0 4px}
+.easylife .el-pod-main small{font-size:11.5px;font-weight:500;color:var(--el-muted)}
+.easylife .el-pod-stats{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--el-muted);font-size:11.5px}
+.easylife .el-pod-stats b{color:var(--el-text);font-weight:600}
+.easylife .el-rank{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#f2f4f7;color:#475467;font-weight:600;font-size:11.5px}
+.easylife .el-rank-1{background:#fef3c7;color:#92400e;box-shadow:inset 0 0 0 1px #f5b400}
+.easylife .el-rank-2{background:#f2f4f7;color:#344054;box-shadow:inset 0 0 0 1px #98a2b3}
+.easylife .el-rank-3{background:#fdf0e6;color:#8a4b1c;box-shadow:inset 0 0 0 1px #c47a3a}
+.easylife .el-aff-table td{white-space:nowrap}
 
 /* misc */
 .easylife pre.el-json{max-height:460px;overflow:auto;background:#0f172a;color:#e2e8f0;border:0;border-radius:8px;font-size:11.5px;padding:10px 12px}

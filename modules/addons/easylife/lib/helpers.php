@@ -169,7 +169,7 @@ function el_change(float $now, float $prev): string
  * Date range from GET: ?range=this_month|last_month|7d|30d|90d|this_year|last_year|custom&from=&to=
  * Returns [from Y-m-d, to Y-m-d, key].
  */
-function el_range(string $default = 'this_month', bool $future = false): array
+function el_range(string $default = 'this_month', bool $future = false, bool $allowAll = false): array
 {
     $key   = (string) ($_GET['range'] ?? $default);
     $today = date('Y-m-d');
@@ -189,6 +189,10 @@ function el_range(string $default = 'this_month', bool $future = false): array
         'this_year'  => [date('Y-01-01'), $today],
         'last_year'  => [date('Y-01-01', strtotime('-1 year')), date('Y-12-31', strtotime('-1 year'))],
     ];
+    if ($allowAll && !$future) {
+        // 'all' = everything up to today; the feature may narrow the start date to its first record
+        $map['all'] = ['2000-01-01', $today];
+    }
     if ($key === 'custom') {
         $from = (string) ($_GET['from'] ?? '');
         $to   = (string) ($_GET['to'] ?? '');
@@ -204,13 +208,16 @@ function el_range(string $default = 'this_month', bool $future = false): array
 }
 
 /** Range picker form (one row, above the report). $hidden = extra GET params to keep. */
-function el_range_form(string $feature, array $range, array $hidden = [], bool $future = false, string $extraHtml = ''): string
+function el_range_form(string $feature, array $range, array $hidden = [], bool $future = false, string $extraHtml = '', bool $allowAll = false): string
 {
     [$from, $to, $key] = $range;
     $opts = $future
         ? ['7d' => 'Next 7 days', '30d' => 'Next 30 days', '60d' => 'Next 60 days', '90d' => 'Next 90 days', 'next_month' => 'Next month', 'custom' => 'Custom']
         : ['today' => 'Today', '7d' => 'Last 7 days', '30d' => 'Last 30 days', 'this_month' => 'This month', 'last_month' => 'Last month',
            '90d' => 'Last 90 days', 'this_year' => 'This year', 'last_year' => 'Last year', 'custom' => 'Custom'];
+    if ($allowAll && !$future) {
+        $opts = ['all' => 'All time'] + $opts;
+    }
     $h = '<form method="get" action="addonmodules.php" class="el-filter" style="margin-bottom:15px">'
         . '<input type="hidden" name="module" value="easylife"><input type="hidden" name="feature" value="' . el_e($feature) . '">';
     foreach ($hidden as $k => $v) {
@@ -333,4 +340,14 @@ function el_bar_chart(array $points, string $title, string $subtitle = ''): stri
         . 'r.addEventListener("mousemove",function(e){var b=box.getBoundingClientRect();tip.textContent=r.getAttribute("data-tip");tip.style.display="block";'
         . 'var x=e.clientX-b.left+12;if(x+tip.offsetWidth>b.width)x=e.clientX-b.left-tip.offsetWidth-12;tip.style.left=x+"px";tip.style.top=(e.clientY-b.top-30)+"px";});'
         . 'r.addEventListener("mouseleave",function(){tip.style.display="none";});});})();</script>';
+}
+
+/**
+ * Admin invoice view-mode URL (relative to the admin dir), e.g.
+ * index.php?rp=/360degree/billing/invoice/2534
+ */
+function el_invoice_url(int $id): string
+{
+    $admin = class_exists('App') ? trim((string) App::get_admin_folder_name(), '/') : 'admin';
+    return 'index.php?rp=/' . rawurlencode($admin) . '/billing/invoice/' . $id;
 }

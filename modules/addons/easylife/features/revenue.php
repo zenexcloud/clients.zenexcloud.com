@@ -263,7 +263,7 @@ function easylife_revenue_payment_list(string $link, array $rp, string $f, strin
     }
     foreach ($rows as $r) {
         $inv = (int) $r->invoiceid
-            ? '<a href="invoices.php?action=edit&id=' . (int) $r->invoiceid . '" target="_blank">#' . (int) $r->invoiceid . '</a> '
+            ? '<a href="' . el_e(el_invoice_url((int) $r->invoiceid)) . '" target="_blank">#' . (int) $r->invoiceid . '</a> '
               . el_label((string) $r->istatus, $r->istatus === 'Paid' ? 'success' : ($r->istatus === 'Unpaid' ? 'warning' : 'default'))
             : '<span class="text-muted">-</span>';
         $typeL = !(int) $r->invoiceid ? el_label('Other', 'default')
@@ -309,7 +309,7 @@ function easylife_revenue_product_list(string $link, array $rp, string $f, strin
         echo '<tr><td colspan="6" class="text-center text-muted">No paid invoices for this product in the period</td></tr>';
     }
     foreach ($rows as $r) {
-        echo '<tr><td><a href="invoices.php?action=edit&id=' . (int) $r->id . '" target="_blank">#' . (int) $r->id . '</a></td>'
+        echo '<tr><td><a href="' . el_e(el_invoice_url((int) $r->id)) . '" target="_blank">#' . (int) $r->id . '</a></td>'
             . '<td><small>' . el_e($r->datepaid) . '</small></td>'
             . '<td>' . ($r->firstname !== null ? el_client_link($r) : '<span class="text-muted">-</span>') . '</td>'
             . '<td><small>' . el_e(mb_strimwidth((string) $r->descr, 0, 90, '…')) . '</small></td>'
